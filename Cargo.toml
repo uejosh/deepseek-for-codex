@@ -1,0 +1,25 @@
+[package]
+name = "deepseek-for-codex"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Set up DeepSeek for Codex, switch models and restore local settings"
+publish = false
+
+[dependencies]
+anyhow = "1"
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+serde_json = "1"
+tempfile = "3"
+toml_edit = "0.25"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"
