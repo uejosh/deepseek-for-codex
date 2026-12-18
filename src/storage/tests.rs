@@ -12,7 +12,7 @@ fn install_switch_restore_preserves_bytes_and_local_settings() -> Result<()> {
         "\u{feff}# personal settings\r\n",
         "model_provider = 'openai'\r\nmodel = 'gpt-5'\r\nweb_search = 'disabled'\r\n",
         "[profiles.work]\r\nmodel='old'\r\n",
-        "[model_providers.other]\r\nwire_api = 'chat'\r\n",
+        "[model_providers.other]\r\nname = 'Other'\r\nwire_api = 'responses'\r\n",
         "[projects.'C:\\Code']\r\ntrust_level = 'trusted'\r\n",
         "[mcp_servers.test]\r\nargs = ['a', 'b']\r\n",
         "[desktop]\r\ntheme = 'dark'\r\n"
@@ -190,6 +190,7 @@ model_provider = 'deepseek'
 experimental_bearer_token = 'sk-test-placeholder'
 [model_providers.other]
 name = 'Other'
+wire_api = 'chat'
 [desktop]
 theme = 'dark'
 [projects.'C:\My Project']
@@ -216,6 +217,10 @@ trust_level = 'trusted'
     assert_eq!(
         doc["model_providers"]["other"]["name"].as_str(),
         Some("Other")
+    );
+    assert_eq!(
+        doc["model_providers"]["other"]["wire_api"].as_str(),
+        Some("responses")
     );
     assert_eq!(doc["desktop"]["theme"].as_str(), Some("dark"));
     assert_eq!(
@@ -309,6 +314,15 @@ fn recovery_refuses_to_overwrite_changes_after_confirmation() -> Result<()> {
 fn codex_starts_new_gpt_threads_after_restore_and_repair() -> Result<()> {
     let dir = tempdir()?;
     let home = dir.path();
+    // A previous script can leave a stale model plus a legacy custom provider.
+    fs::write(
+        home.join(CONFIG),
+        concat!(
+            "model = 'deepseek-v4-pro'\n",
+            "[model_providers.other]\nname = 'Other'\n",
+            "wire_api = 'chat'\nbase_url = 'https://example.invalid/'\n"
+        ),
+    )?;
     Files::load(home)?.apply(Model::Flash, FAKE)?;
     let active = Files::load(home)?;
     check_new_thread(home, "deepseek", "deepseek-flash")?;

@@ -118,6 +118,18 @@ pub fn catalog_path(home: &Path) -> Result<String> {
         .replace('\\', "/"))
 }
 
+// Codex rejects the entire config if even an inactive provider uses the
+// retired chat wire format. Apply the same migration in both directions.
+fn upgrade_legacy_providers(providers: &mut dyn TableLike) {
+    for (_, item) in providers.iter_mut() {
+        if let Some(other) = item.as_table_like_mut()
+            && other.get("wire_api").and_then(Item::as_str) == Some("chat")
+        {
+            other.insert("wire_api", value("responses"));
+        }
+    }
+}
+
 /// With a previous install, keep the user's provider, token and reasoning preferences.
 pub fn configure(
     mut doc: DocumentMut,
@@ -140,13 +152,7 @@ pub fn configure(
         doc["model_reasoning_effort"] = value("high");
         let providers = table(doc.as_table_mut(), "model_providers")?;
         providers.remove("deepseek");
-        for (_, item) in providers.iter_mut() {
-            if let Some(other) = item.as_table_like_mut()
-                && other.get("wire_api").and_then(Item::as_str) == Some("chat")
-            {
-                other.insert("wire_api", value("responses"));
-            }
-        }
+        upgrade_legacy_providers(providers);
     }
     doc["model"] = value(model.slug());
     doc["model_catalog_json"] = value(catalog_path(home)?);
@@ -257,6 +263,7 @@ pub fn restore_openai(raw: &[u8]) -> Result<Vec<u8>> {
     {
         providers.remove("deepseek");
         providers.remove("openai");
+        upgrade_legacy_providers(providers);
     }
     if was_deepseek {
         for key in [

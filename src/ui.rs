@@ -35,6 +35,7 @@ pub struct App {
     home: Option<PathBuf>,
     files: Option<Files>,
     status: Status,
+    openai_selected: bool,
     issue: Option<String>,
     page: Page,
     model: Model,
@@ -51,6 +52,7 @@ impl App {
             home: None,
             files: None,
             status: Status::default(),
+            openai_selected: false,
             issue: None,
             page: Page::Setup,
             model: Model::Flash,
@@ -66,12 +68,14 @@ impl App {
     fn reload(&mut self) {
         self.files = None;
         self.status = Status::default();
+        self.openai_selected = false;
         self.issue = None;
         self.key_error = None;
         self.visible = false;
         let result = storage::codex_home().and_then(|home| {
             self.home = Some(home.clone());
             let files = Files::load(&home)?;
+            self.openai_selected = files.openai_selected();
             let result = files.status();
             self.files = Some(files);
             result
@@ -135,7 +139,7 @@ impl App {
             };
             let action = match &files.backup {
                 Some(saved) if saved.original.is_some() => {
-                    "This restores your backup, discards later changes and clears model overrides that could keep Codex on DeepSeek."
+                    "This restores your backup, discards later changes and clears model, catalog, endpoint, profile and API login overrides that can block OpenAI."
                 }
                 Some(_) => {
                     "There was no original config.toml. This replaces the setup settings with the built-in OpenAI provider."
@@ -146,7 +150,7 @@ impl App {
             };
             let mut body = format!("Quit Codex or ChatGPT from the system tray first.\n\n{action}");
             if plan.safety_copy.is_some() {
-                body.push_str("\n\nA local copy of the file before conversion goes in a before-openai- folder. It may contain API keys.");
+                body.push_str("\n\nA safety copy will be saved in your Codex folder. Keep it private because it may contain API keys.");
             }
             self.dialog = Some(Dialog {
                 title: "Restore OpenAI models?".into(),
@@ -205,7 +209,7 @@ impl App {
                 text_edit::TextEditState::default().store(ctx, Id::new(KEY_ID));
                 self.reload();
                 if restoring {
-                    if self.files.as_ref().is_some_and(Files::openai_selected) {
+                    if self.openai_selected {
                         self.message("OpenAI provider restored",
                             "Verified the OpenAI settings in config.toml. Reopen Codex or ChatGPT and start a new chat. Sign in with ChatGPT if prompted.".into());
                     } else {
@@ -411,8 +415,8 @@ impl App {
                     14.,
                 );
                 ("Backup available", "Restore OpenAI")
-            } else if let Some(files) = &self.files {
-                let (title, message) = if files.openai_selected() {
+            } else if self.files.is_some() {
+                let (title, message) = if self.openai_selected {
                     (
                         "OpenAI selected",
                         "Your Codex settings use the built-in OpenAI provider. Reopen Codex or ChatGPT and start a new chat to use GPT models.",
