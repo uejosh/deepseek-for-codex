@@ -76,6 +76,11 @@ pub struct Files {
     pub backup: Option<Backup>,
 }
 
+pub struct Restore<'a> {
+    config: Vec<u8>,
+    pub safety_copy: Option<&'a [u8]>,
+}
+
 #[derive(Default)]
 pub struct Status {
     pub current: Option<Model>,
@@ -102,7 +107,7 @@ impl Files {
         if self.backup.is_none() {
             ensure!(
                 self.models.is_none(),
-                "There’s already a models.json without a DeepSeek backup. Move it to a safe location, then refresh."
+                "A models.json file exists without a backup. To return to GPT models, choose Backup & restore. To set up DeepSeek, move the file somewhere safe first."
             );
             let conflicts = config::CONFLICTS
                 .iter()
@@ -155,16 +160,28 @@ impl Files {
         })
     }
 
-    pub fn can_restore(&self) -> Result<&Backup> {
-        let backup = self
-            .backup
-            .as_ref()
-            .context("No backup is available yet.")?;
+    pub fn openai_selected(&self) -> bool {
+        self.config
+            .as_deref()
+            .is_some_and(|raw| config::parse(raw).is_ok_and(|doc| config::openai_selected(&doc)))
+    }
+
+    pub fn plan_restore(&self) -> Result<Restore<'_>> {
         ensure!(
-            self.owns_catalog(),
+            self.backup.is_none() || self.owns_catalog(),
             "Move the unrecognized models.json to a safe location before restoring, then refresh."
         );
-        Ok(backup)
+        // A previous restore may already have consumed the only backup.
+        let source = match &self.backup {
+            Some(saved) => saved.original.as_deref(),
+            None => self.config.as_deref(),
+        };
+        let config = config::restore_openai(source.unwrap_or_default())?;
+        let safety_copy = source.filter(|raw| *raw != config.as_slice());
+        Ok(Restore {
+            config,
+            safety_copy,
+        })
     }
 
     pub fn apply(&self, model: Model, key: &str) -> Result<()> {
@@ -186,8 +203,43 @@ impl Files {
     }
 
     pub fn restore(&self) -> Result<()> {
-        let original = self.can_restore()?.original.as_deref();
-        self.commit(original, None, None)?;
+        let plan = self.plan_restore()?;
+        let copy = if let Some(bytes) = plan.safety_copy {
+            let dir = tempfile::Builder::new()
+                .prefix("before-openai-")
+                .tempdir_in(&self.home)?;
+            stage(dir.path(), bytes)?.persist(dir.path().join(CONFIG))?;
+            if self.owns_catalog()
+                && let Some(models) = &self.models
+            {
+                stage(dir.path(), models)?.persist(dir.path().join(MODELS))?;
+            }
+            Some(dir)
+        } else {
+            None
+        };
+        // A foreign catalog without a backup is unrelated. Disconnect it
+        // through config.toml and leave the file itself untouched.
+        let models = if self.owns_catalog() {
+            None
+        } else {
+            self.models.as_deref()
+        };
+        self.commit(Some(&plan.config), models, None)?;
+        if let Some(dir) = copy {
+            dir.keep();
+        }
+        let written = Self::load(&self.home)?;
+        ensure!(
+            written.config.as_ref() == Some(&plan.config)
+                && written.openai_selected()
+                && written.models.as_deref() == models
+                && written.backup == self.backup,
+            "The Codex files changed during restore. Quit Codex, refresh and try again."
+        );
+        if self.backup.is_none() {
+            return Ok(());
+        }
         let dir = self.home.join(BACKUP);
         // Never recursively remove a directory that may contain the user's files.
         for name in [CONFIG, MANIFEST] {
@@ -231,10 +283,15 @@ impl Files {
         initial: Option<Model>,
     ) -> Result<()> {
         let staged_config = config.map(|data| stage(&self.home, data)).transpose()?;
-        let staged_models = models.map(|data| stage(&self.home, data)).transpose()?;
+        let update_models = models != self.models.as_deref();
+        let staged_models = models
+            .filter(|_| update_models)
+            .map(|data| stage(&self.home, data))
+            .transpose()?;
         let previous_models = self
             .models
             .as_deref()
+            .filter(|_| update_models)
             .map(|data| stage(&self.home, data))
             .transpose()?;
         ensure!(
@@ -245,15 +302,17 @@ impl Files {
             self.create_backup(model)?;
         }
         let path = self.home.join(MODELS);
-        replace(&path, staged_models)
-            .context("Could not update models.json. Close Codex and refresh.")?;
+        if update_models {
+            replace(&path, staged_models)
+                .context("Could not update models.json. Close Codex and refresh.")?;
+        }
         if let Err(err) = replace(&self.home.join(CONFIG), staged_config) {
-            replace(&path, previous_models).context(
-                "Could not roll back models.json. Check backup-deepseek before continuing.",
-            )?;
-            return Err(err).context(
-                "Could not update config.toml. The original configuration is in backup-deepseek.",
-            );
+            if update_models {
+                replace(&path, previous_models).context(
+                    "Could not roll back models.json. Check the Codex folder before continuing.",
+                )?;
+            }
+            return Err(err).context("Could not update config.toml. Close Codex and refresh.");
         }
         Ok(())
     }

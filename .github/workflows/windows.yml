@@ -29,6 +29,16 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test configuration and recovery
         run: cargo test --release --locked --target x86_64-pc-windows-msvc
+      - name: Verify the model list and new threads with Windows Codex
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'codex-test'
+          npm install --prefix "$dest" --ignore-scripts --no-audit --no-fund '@openai/codex@0.166.0-win32-x64'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CODEX_TEST_BIN = (Get-ChildItem "$dest" -Recurse -File -Filter codex.exe | Select-Object -First 1).FullName
+          if (!$env:CODEX_TEST_BIN) { throw "Missing Codex binary" }
+          cargo test --release --locked --target x86_64-pc-windows-msvc codex_starts_new_gpt_threads -- --ignored --nocapture
       - name: Compile the desktop app
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
       - name: Package the portable app

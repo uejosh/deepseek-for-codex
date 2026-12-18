@@ -80,12 +80,34 @@ xdotool key Escape
 sleep 0.4
 click 110 123
 capture saved
+old_config=$(mktemp)
+cp "$CODEX_HOME/config.toml" "$old_config"
 click 670 478
 capture restore
 accept_dialog restore
-test ! -e "$CODEX_HOME/config.toml"
-test ! -e "$CODEX_HOME/models.json"
-test ! -e "$CODEX_HOME/backup-deepseek"
+capture restored
+check_openai() {
+  grep -q 'model_provider = "openai"' "$CODEX_HOME/config.toml"
+  if grep -Eq 'deepseek|model_catalog_json|forced_login_method|preferred_auth_method' "$CODEX_HOME/config.toml"; then
+    exit 1
+  fi
+  test ! -e "$CODEX_HOME/models.json"
+  test ! -e "$CODEX_HOME/backup-deepseek"
+}
+check_openai
+xdotool key Escape
+sleep 0.4
+capture openai
+
+# Simulate returning to the utility after v1.0.0 already removed the backup.
+cp "$old_config" "$CODEX_HOME/config.toml"
+click 739 25
+click 670 478
+capture repair
+accept_dialog repair
+check_openai
+cmp "$old_config" "$CODEX_HOME"/before-openai-*/config.toml
+rm "$old_config"
 
 # Repeat the initial view at 200% scaling to catch high-DPI layout regressions.
 kill "$app"

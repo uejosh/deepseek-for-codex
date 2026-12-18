@@ -184,3 +184,110 @@ pub fn configure(
     );
     Ok(bytes)
 }
+
+fn deepseek_name(name: &str) -> bool {
+    name.to_ascii_lowercase().contains("deepseek")
+}
+
+fn deepseek_route(doc: &DocumentMut) -> bool {
+    ["model", "model_provider", "openai_base_url"]
+        .iter()
+        .any(|&key| {
+            doc.get(key)
+                .and_then(Item::as_str)
+                .is_some_and(deepseek_name)
+        })
+        || provider(doc).is_some()
+}
+
+/// The provider, default model and startup catalog are independent. A stale
+/// model or catalog can select DeepSeek even with the built-in OpenAI provider.
+pub fn openai_selected(doc: &DocumentMut) -> bool {
+    doc.get("model_provider").and_then(Item::as_str) == Some("openai")
+        && doc.get("model").is_none_or(|m| {
+            m.as_str()
+                .is_some_and(|s| s.starts_with("gpt-") && !deepseek_name(s))
+        })
+        && !["profile", "model_catalog_json", "openai_base_url"]
+            .iter()
+            .any(|k| doc.contains_key(k))
+        && doc.get("forced_login_method").and_then(Item::as_str) != Some("api")
+        && doc.get("preferred_auth_method").and_then(Item::as_str) != Some("apikey")
+        && doc
+            .get("model_providers")
+            .and_then(|p| p.get("openai"))
+            .is_none()
+}
+
+pub fn restore_openai(raw: &[u8]) -> Result<Vec<u8>> {
+    let mut doc = parse(raw)?;
+    let before = doc.to_string();
+    let was_deepseek = deepseek_route(&doc);
+    if doc.get("model_provider").and_then(Item::as_str) != Some("openai") {
+        doc["model_provider"] = value("openai");
+    }
+    if !doc
+        .get("model")
+        .and_then(Item::as_str)
+        .is_some_and(|m| m.starts_with("gpt-") && !deepseek_name(m))
+    {
+        doc.remove("model");
+    }
+    for key in ["model_catalog_json", "openai_base_url", "profile"] {
+        doc.remove(key);
+    }
+    for (key, lock) in [
+        ("forced_login_method", "api"),
+        ("preferred_auth_method", "apikey"),
+    ] {
+        if doc.get(key).and_then(Item::as_str) == Some(lock) {
+            doc.remove(key);
+        }
+    }
+    if doc
+        .get("review_model")
+        .and_then(Item::as_str)
+        .is_some_and(deepseek_name)
+    {
+        doc.remove("review_model");
+    }
+    if let Some(providers) = doc
+        .get_mut("model_providers")
+        .and_then(Item::as_table_like_mut)
+    {
+        providers.remove("deepseek");
+        providers.remove("openai");
+    }
+    if was_deepseek {
+        for key in [
+            "show_raw_agent_reasoning",
+            "suppress_unstable_features_warning",
+        ] {
+            if doc.get(key).and_then(Item::as_bool) == Some(true) {
+                doc.remove(key);
+            }
+        }
+        if let Some(features) = doc.get_mut("features").and_then(Item::as_table_like_mut)
+            && features
+                .get("standalone_web_search")
+                .and_then(Item::as_bool)
+                == Some(true)
+        {
+            features.remove("standalone_web_search");
+        }
+        if let Some(desktop) = doc.get_mut("desktop").and_then(Item::as_table_like_mut) {
+            desktop.remove("enabled-reasoning-efforts");
+        }
+    }
+    let output = doc.to_string();
+    ensure!(
+        openai_selected(&parse(output.as_bytes())?),
+        "Could not select the built-in OpenAI provider."
+    );
+    // Preserve the original encoding, comments and line endings on an exact restore.
+    Ok(if output == before {
+        raw.to_vec()
+    } else {
+        output.into_bytes()
+    })
+}

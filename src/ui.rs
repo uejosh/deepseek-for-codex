@@ -129,20 +129,28 @@ impl App {
         let Some(files) = &self.files else { return };
         self.visible = false;
         if self.page == Page::Backup {
-            let backup = match files.can_restore() {
-                Ok(backup) => backup,
+            let plan = match files.plan_restore() {
+                Ok(plan) => plan,
                 Err(e) => return self.message("Can’t restore yet", e.to_string()),
             };
-            let action = if backup.original.is_some() {
-                "This replaces config.toml with the original backup."
-            } else {
-                "There was no config.toml before setup, so this removes it."
+            let action = match &files.backup {
+                Some(saved) if saved.original.is_some() => {
+                    "This restores your backup, discards later changes and clears model overrides that could keep Codex on DeepSeek."
+                }
+                Some(_) => {
+                    "There was no original config.toml. This replaces the setup settings with the built-in OpenAI provider."
+                }
+                None => {
+                    "This updates config.toml to use OpenAI and clears custom model, catalog, endpoint, profile and API login overrides."
+                }
             };
+            let mut body = format!("Quit Codex or ChatGPT from the system tray first.\n\n{action}");
+            if plan.safety_copy.is_some() {
+                body.push_str("\n\nA local copy of the file before conversion goes in a before-openai- folder. It may contain API keys.");
+            }
             self.dialog = Some(Dialog {
-                title: "Restore Codex settings?".into(),
-                body: format!(
-                    "{action} Any changes made since setup will be lost. This also removes the DeepSeek catalog and backup."
-                ),
+                title: "Restore OpenAI models?".into(),
+                body,
                 confirm: Some("Restore"),
             });
             return;
@@ -195,14 +203,18 @@ impl App {
             Ok(()) => {
                 self.key.clear();
                 text_edit::TextEditState::default().store(ctx, Id::new(KEY_ID));
-                let title = if restoring {
-                    "Codex settings restored".into()
-                } else {
-                    format!("{} is configured", self.model.name())
-                };
-                self.page = Page::Setup;
                 self.reload();
-                self.message(&title, "Restart Codex to load the changes. If you use the ChatGPT desktop app, choose Quit from its system tray menu, then reopen it.".into());
+                if restoring {
+                    if self.files.as_ref().is_some_and(Files::openai_selected) {
+                        self.message("OpenAI provider restored",
+                            "Verified the OpenAI settings in config.toml. Reopen Codex or ChatGPT and start a new chat. Sign in with ChatGPT if prompted.".into());
+                    } else {
+                        self.message("Check Codex settings",
+                            "Couldn’t verify the OpenAI provider. Quit Codex, refresh and try again.".into());
+                    }
+                } else {
+                    self.message(&format!("{} is configured", self.model.name()), "Restart Codex to load the changes. If you use the ChatGPT desktop app, choose Quit from its system tray menu, then reopen it.".into());
+                }
             }
             Err(e) => self.message("Couldn’t finish the change", format!("{e:#}")),
         }
@@ -394,20 +406,48 @@ impl App {
                     ui,
                     start + vec2(0., 171.),
                     width,
-                    "Restoring discards changes made after setup. Save a copy of any new settings you want to keep before continuing.",
+                    "Restore your backup and switch to OpenAI’s GPT models. Save any changes made since setup elsewhere before continuing.",
                     MUTED,
                     14.,
                 );
-                ("Backup available", "Restore settings")
-            } else {
-                text(ui, start, "No backup yet", bold(15.), INK);
-                let message = if self.files.is_some() {
-                    "The first time you set up DeepSeek, the app saves your original Codex settings here. Switching models keeps that backup intact."
+                ("Backup available", "Restore OpenAI")
+            } else if let Some(files) = &self.files {
+                let (title, message) = if files.openai_selected() {
+                    (
+                        "OpenAI selected",
+                        "Your Codex settings use the built-in OpenAI provider. Reopen Codex or ChatGPT and start a new chat to use GPT models.",
+                    )
                 } else {
-                    self.issue.as_deref().unwrap_or_default()
+                    (
+                        "No backup available",
+                        "You can switch back to OpenAI’s GPT models without a backup. Restore OpenAI updates the settings in your Codex folder.",
+                    )
                 };
+                text(ui, start, title, bold(15.), INK);
                 paragraph(ui, start + vec2(0., 22.), width, message, MUTED, 14.);
-                ("", "Back to setup")
+                if let Some(home) = &self.home {
+                    text(ui, start + vec2(0., 123.), "Codex folder", bold(15.), INK);
+                    paragraph(
+                        ui,
+                        start + vec2(0., 144.),
+                        width,
+                        &home.display().to_string(),
+                        MUTED,
+                        13.,
+                    );
+                }
+                ("", "Restore OpenAI")
+            } else {
+                text(ui, start, "Check your Codex folder", bold(15.), INK);
+                paragraph(
+                    ui,
+                    start + vec2(0., 22.),
+                    width,
+                    self.issue.as_deref().unwrap_or_default(),
+                    MUTED,
+                    14.,
+                );
+                ("", "Refresh")
             }
         } else if let Some(problem) = &self.issue {
             text(ui, start, "Check your Codex folder", bold(15.), INK);
@@ -455,9 +495,7 @@ impl App {
         }
         let button = Rect::from_center_size(pos2(rect.right() - 76., y), vec2(152., 35.));
         if action(ui, button, label, true) {
-            if backup && !self.installed() {
-                self.page = Page::Setup;
-            } else if !backup && self.issue.is_some() {
+            if self.files.is_none() || (!backup && self.issue.is_some()) {
                 self.reload();
             } else {
                 self.review(ui.ctx());
