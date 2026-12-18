@@ -183,7 +183,7 @@ impl App {
         });
     }
 
-    fn commit(&mut self) {
+    fn commit(&mut self, ctx: &Context) {
         let Some(files) = &self.files else { return };
         let restoring = self.page == Page::Backup;
         let result = if restoring {
@@ -194,6 +194,7 @@ impl App {
         match result {
             Ok(()) => {
                 self.key.clear();
+                text_edit::TextEditState::default().store(ctx, Id::new(KEY_ID));
                 let title = if restoring {
                     "Codex settings restored".into()
                 } else {
@@ -401,7 +402,7 @@ impl App {
                     self.issue.as_deref().unwrap_or_default()
                 };
                 paragraph(ui, start + vec2(0., 22.), width, message, MUTED, 16.);
-                ("", "Configuration")
+                ("", "Back to setup")
             }
         } else if let Some(problem) = &self.issue {
             text(ui, start, "Check your Codex folder", bold(18.), INK);
@@ -507,7 +508,7 @@ impl App {
             let commit = ok && dialog.confirm.is_some();
             self.dialog = None;
             if commit {
-                self.commit();
+                self.commit(ctx);
             }
             ctx.request_repaint();
         }

@@ -29,8 +29,8 @@ pub fn setup_fonts(ctx: &Context) {
     ctx.set_theme(Theme::Light);
     ctx.style_mut(|s| {
         s.visuals.selection.bg_fill = Color32::from_gray(205);
-        s.visuals.selection.stroke = Stroke::new(1., INK);
-        s.visuals.text_cursor.stroke = Stroke::new(1.5, INK);
+        s.visuals.selection.stroke = Stroke::new(1.0_f32, INK);
+        s.visuals.text_cursor.stroke = Stroke::new(1.5_f32, INK);
         s.text_styles
             .insert(TextStyle::Body, FontId::proportional(16.));
         s.visuals.override_text_color = Some(INK);
