@@ -4,9 +4,11 @@ A portable Windows x64 app built with Rust and egui. Set up DeepSeek, switch bet
 
 ## Download
 
-1. Open [Windows build](https://github.com/uejosh/deepseek-for-codex/actions/workflows/windows.yml) while signed in to GitHub.
-2. Open a successful run on main and download **DeepSeek-for-Codex-Windows-x64** under Artifacts.
-3. Extract the ZIP and open **DeepSeek-for-Codex.exe**. The build is unsigned. The archive includes the SHA-256 checksum of the executable.
+**[Download DeepSeek for Codex for Windows x64 (.exe)](https://github.com/uejosh/deepseek-for-codex/releases/latest/download/DeepSeek-for-Codex.exe)**
+
+Run `DeepSeek-for-Codex.exe` directly. No installer or Rust toolchain is required. The executable is unsigned, so Windows may show an unknown publisher warning.
+
+The [latest release](https://github.com/uejosh/deepseek-for-codex/releases/latest) also includes a ZIP with the app, this guide, the Inter font license and the executable’s SHA-256 checksum.
 
 ## Set up Codex
 
@@ -27,7 +29,7 @@ Initial setup removes conflicting profiles and top-level model overrides and upd
 
 ## Build on GitHub
 
-Push to main or select **Run workflow** on the Actions page. GitHub Actions runs the Rust tests on Windows and builds the executable with the x64 MSVC toolchain. A separate Linux job exercises the egui interface on a virtual display with a dummy key in a temporary directory.
+Push to main or select **Run workflow** on the [Windows build](https://github.com/uejosh/deepseek-for-codex/actions/workflows/windows.yml) page. GitHub Actions runs the Rust tests on Windows and builds the executable with the x64 MSVC toolchain. Download **DeepSeek-for-Codex-Windows-x64** under Artifacts on a successful run. A separate Linux job exercises the egui interface on a virtual display with a dummy key in a temporary directory.
 
 The bundled models.json comes from [DeepSeek’s Windows setup script v1.7.0](https://cdn.deepseek.com/api-docs/codex-deepseek-setup-en.ps1). It includes model-specific instructions and tool settings. The app uses this snapshot offline and does not download or run scripts. Inter 3.19 is bundled under the [SIL Open Font License](assets/Inter-LICENSE.txt).
 
