@@ -212,7 +212,7 @@ impl App {
         ui.painter().rect_filled(panel, 0, Color32::from_gray(247));
         let p = panel.min;
         Icon::Terminal.draw(ui, p + vec2(31., 31.), 28.);
-        text(ui, p + vec2(54., 31.), "Codex Setup", bold(19.), INK);
+        text(ui, p + vec2(54., 31.), "Codex Setup", bold(16.), INK);
         let item = |y| Rect::from_min_size(p + vec2(10., y), vec2(panel.width() - 20., 34.));
         for (page, y, title, icon) in [
             (Page::Setup, 67., "Configuration", Icon::Sliders),
@@ -251,20 +251,25 @@ impl App {
 
     fn key_input(&mut self, ui: &mut Ui, rect: Rect) {
         let label = rect.left_top() - vec2(0., 21.);
-        text(ui, label, "API key", bold(18.), INK);
-        let link = Rect::from_min_size(pos2(rect.right() - 82., label.y - 13.), vec2(82., 26.));
+        text(ui, label, "API key", bold(15.), INK);
+        // Size the whole link from its rendered text, including at fractional DPI.
+        let link_text =
+            ui.painter()
+                .layout_no_wrap("Get API key".into(), FontId::proportional(13.), INK);
+        let link = Rect::from_min_max(
+            pos2(rect.right() - link_text.size().x - 19., label.y - 13.),
+            pos2(rect.right(), label.y + 13.),
+        );
         let get = hit(ui, link, "Get API key");
-        text(
-            ui,
-            link.left_center(),
-            "Get API key",
-            FontId::proportional(15.),
+        ui.painter().galley(
+            link.left_center() - vec2(0., link_text.size().y * 0.5),
+            link_text,
             INK,
         );
-        Icon::Link.draw(ui, link.right_center() - vec2(7., 0.), 15.);
+        Icon::Link.draw(ui, link.right_center() - vec2(6.5, 0.), 15.);
         ui.painter().hline(
             link.x_range(),
-            label.y + 7.,
+            label.y + 8.,
             (if get.hovered() { 1.6 } else { 0.8 }, INK),
         );
         if get.clicked() {
@@ -283,7 +288,7 @@ impl App {
                 .id(Id::new(KEY_ID))
                 .hint_text(RichText::new(hint).color(Color32::from_gray(112)))
                 .password(!self.visible)
-                .font(FontId::proportional(16.))
+                .font(FontId::proportional(14.))
                 .vertical_align(Align::Center)
                 .desired_width(area.width())
                 .margin(0)
@@ -322,7 +327,7 @@ impl App {
         };
         paragraph(
             ui,
-            rect.left_bottom() + vec2(0., 7.),
+            rect.left_bottom() + vec2(0., 6.),
             rect.width(),
             self.key_error.as_deref().unwrap_or(note),
             if self.key_error.is_some() {
@@ -330,7 +335,7 @@ impl App {
             } else {
                 MUTED
             },
-            14.,
+            12.5,
         );
         if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             self.review(ui.ctx());
@@ -346,7 +351,7 @@ impl App {
         } else {
             "DeepSeek for Codex"
         };
-        text(ui, p + vec2(0., 25.), title, bold(23.), INK);
+        text(ui, p + vec2(0., 25.), title, bold(19.), INK);
         if icon_button(
             ui,
             rect.right_top() + vec2(-11., 25.),
@@ -366,7 +371,7 @@ impl App {
             if let Some(files) = &self.files
                 && let Some(saved) = &files.backup
             {
-                text(ui, start, "Original configuration", bold(18.), INK);
+                text(ui, start, "Original configuration", bold(15.), INK);
                 let original = if saved.original.is_some() {
                     "config.toml"
                 } else {
@@ -381,8 +386,8 @@ impl App {
                 .enumerate()
                 {
                     let row = start + vec2(0., 45. + i as f32 * 40.);
-                    text(ui, row, key, FontId::proportional(16.), MUTED);
-                    text(ui, row + vec2(148., 0.), val, bold(16.), INK);
+                    text(ui, row, key, FontId::proportional(14.), MUTED);
+                    text(ui, row + vec2(148., 0.), val, bold(14.), INK);
                     ui.painter().hline(rect.x_range(), row.y + 20., (1., RULE));
                 }
                 paragraph(
@@ -391,22 +396,22 @@ impl App {
                     width,
                     "Restoring discards changes made after setup. Save a copy of any new settings you want to keep before continuing.",
                     MUTED,
-                    16.,
+                    14.,
                 );
                 ("Backup available", "Restore settings")
             } else {
-                text(ui, start, "No backup yet", bold(18.), INK);
+                text(ui, start, "No backup yet", bold(15.), INK);
                 let message = if self.files.is_some() {
                     "The first time you set up DeepSeek, the app saves your original Codex settings here. Switching models keeps that backup intact."
                 } else {
                     self.issue.as_deref().unwrap_or_default()
                 };
-                paragraph(ui, start + vec2(0., 22.), width, message, MUTED, 16.);
+                paragraph(ui, start + vec2(0., 22.), width, message, MUTED, 14.);
                 ("", "Back to setup")
             }
         } else if let Some(problem) = &self.issue {
-            text(ui, start, "Check your Codex folder", bold(18.), INK);
-            paragraph(ui, start + vec2(0., 21.), width, problem, MUTED, 16.);
+            text(ui, start, "Check your Codex folder", bold(15.), INK);
+            paragraph(ui, start + vec2(0., 21.), width, problem, MUTED, 14.);
             if let Some(path) = &self.home {
                 paragraph(
                     ui,
@@ -414,12 +419,12 @@ impl App {
                     width,
                     &path.display().to_string(),
                     MUTED,
-                    15.,
+                    13.,
                 );
             }
             ("", "Refresh")
         } else {
-            text(ui, start, "Default model", bold(18.), INK);
+            text(ui, start, "Default model", bold(15.), INK);
             model_list(
                 ui,
                 Rect::from_min_size(p + vec2(0., 98.), vec2(width, 118.)),
@@ -444,7 +449,7 @@ impl App {
                 ui,
                 pos2(rect.left() + 31., y),
                 info,
-                FontId::proportional(15.),
+                FontId::proportional(13.),
                 MUTED,
             );
         }
@@ -479,7 +484,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(416.);
                 let (top, _) = ui.allocate_exact_size(vec2(416., 23.), Sense::hover());
-                text(ui, top.left_center(), &dialog.title, bold(21.), INK);
+                text(ui, top.left_center(), &dialog.title, bold(18.), INK);
                 let close =
                     icon_button(ui, top.right_center() - vec2(7., 0.), Icon::Close, "Close")
                         .clicked();
@@ -489,9 +494,9 @@ impl App {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(&dialog.body)
-                                .size(16.)
+                                .size(14.)
                                 .color(MUTED)
-                                .line_height(Some(22.)),
+                                .line_height(Some(20.)),
                         );
                     });
                 ui.add_space(25.);

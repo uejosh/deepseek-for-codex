@@ -5,11 +5,14 @@ export LIBGL_ALWAYS_SOFTWARE=1
 export WINIT_X11_SCALE_FACTOR=1
 unset DEEPSEEK_API_KEY
 mkdir -p previews
-target/debug/deepseek-for-codex &
-app=$!
-trap 'kill "$app" 2>/dev/null || true' EXIT
-win=$(timeout 30 xdotool search --sync --onlyvisible --name '^DeepSeek for Codex$' | head -1)
-xdotool windowfocus "$win"
+launch() {
+  target/debug/deepseek-for-codex &
+  app=$!
+  trap 'kill "$app" 2>/dev/null || true' EXIT
+  win=$(timeout 30 xdotool search --sync --onlyvisible --name '^DeepSeek for Codex$' | head -1)
+  xdotool windowfocus "$win"
+  sleep 1
+}
 capture() {
   xdotool mousemove 0 0
   sleep 0.5
@@ -25,7 +28,7 @@ click() {
   xdotool click 1
   sleep 0.3
 }
-sleep 1
+launch
 capture setup
 click 673 477
 capture invalid-key
@@ -67,6 +70,7 @@ grep -q 'deepseek-v4-pro' "$CODEX_HOME/config.toml"
 test -e "$CODEX_HOME/models.json"
 xdotool key Escape
 sleep 0.4
+capture configured
 click 300 130
 click 670 478
 capture switch
@@ -82,3 +86,10 @@ accept_dialog restore
 test ! -e "$CODEX_HOME/config.toml"
 test ! -e "$CODEX_HOME/models.json"
 test ! -e "$CODEX_HOME/backup-deepseek"
+
+# Repeat the initial view at 200% scaling to catch high-DPI layout regressions.
+kill "$app"
+wait "$app" || true
+export WINIT_X11_SCALE_FACTOR=2
+launch
+capture setup-2x

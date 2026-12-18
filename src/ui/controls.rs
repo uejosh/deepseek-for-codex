@@ -32,7 +32,7 @@ pub fn setup_fonts(ctx: &Context) {
         s.visuals.selection.stroke = Stroke::new(1.0_f32, INK);
         s.visuals.text_cursor.stroke = Stroke::new(1.5_f32, INK);
         s.text_styles
-            .insert(TextStyle::Body, FontId::proportional(16.));
+            .insert(TextStyle::Body, FontId::proportional(14.));
         s.visuals.override_text_color = Some(INK);
     });
 }
@@ -72,9 +72,9 @@ pub fn nav(ui: &Ui, rect: Rect, label: &str, icon: Icon, active: bool) -> Respon
     }
     icon.draw(ui, rect.left_center() + vec2(20., 0.), 19.);
     let font = if active {
-        bold(16.)
+        bold(13.5)
     } else {
-        FontId::proportional(16.)
+        FontId::proportional(13.5)
     };
     let bounds = text(ui, rect.left_center() + vec2(41., 0.), label, font, INK);
     if matches!(icon, Icon::Book) {
@@ -114,9 +114,9 @@ pub fn action(ui: &Ui, rect: Rect, label: &str, primary: bool) -> bool {
         Align2::CENTER_CENTER,
         label,
         if primary {
-            bold(16.5)
+            bold(14.)
         } else {
-            FontId::proportional(16.)
+            FontId::proportional(14.)
         },
         if primary { Color32::WHITE } else { INK },
     );
@@ -152,13 +152,13 @@ pub fn model_list(ui: &Ui, rect: Rect, selected: &mut Model, current: Option<Mod
         };
         let left = row.left_center();
         icon.draw(ui, left + vec2(30., 0.), 23.);
-        let bounds = text(ui, left + vec2(60., -10.), model.name(), bold(18.), INK);
+        let bounds = text(ui, left + vec2(60., -10.), model.name(), bold(15.), INK);
         if current == Some(model) {
             text(
                 ui,
                 bounds.right_center() + vec2(10., 0.),
                 "Current",
-                FontId::proportional(14.),
+                FontId::proportional(12.),
                 MUTED,
             );
         }
@@ -166,7 +166,7 @@ pub fn model_list(ui: &Ui, rect: Rect, selected: &mut Model, current: Option<Mod
             ui,
             left + vec2(60., 10.),
             detail,
-            FontId::proportional(15.),
+            FontId::proportional(13.),
             MUTED,
         );
         let radio = row.right_center() - vec2(26., 0.);
